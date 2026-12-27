@@ -494,6 +494,16 @@ export async function agentRuntimeUsageInternal(
     // agent runtime in credits. Either way one segment is one track under its
     // own key, so a retry that lands after a plan change is still dropped.
     const customer = await getAutumnCustomer(env, p.org_id);
+    if (!customer) {
+      // Not billed through Autumn: orgs still on `legacy` billing (our own
+      // workspaces among them) have no Autumn customer, and a 502 here made
+      // blue retry every segment forever (~11k failed tracks an hour,
+      // Dec 2026). Acknowledged unbilled, as model_meter skips them too.
+      console.warn(
+        `agent-runtime-usage: no Autumn customer, not billed org=${p.org_id} session=${p.session_id} seconds=${String(p.quantity_seconds)}`,
+      );
+      return json({ ok: true, billed: false, reason: "no_autumn_customer", org_id: p.org_id, session_id: p.session_id });
+    }
     const workMinutes = customer?.balances?.[WORK_MINUTES_FEATURE_ID] !== undefined;
     const skip = workMinutes
       ? LEASE_CLOSE_REASONS.has(p.close_reason ?? "")

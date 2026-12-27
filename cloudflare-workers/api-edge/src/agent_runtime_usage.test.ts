@@ -107,6 +107,19 @@ describe("managed-agent runtime usage billing", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("acknowledges an org with no Autumn customer without billing it, so blue stops retrying", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ message: "Customer not found", code: "customer_not_found" }, { status: 404 }));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await post({ idempotency_key: "crt_legacy:0" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, billed: false, reason: "no_autumn_customer" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("asks blue to retry when Autumn cannot be read", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("down", { status: 503 }));
 
